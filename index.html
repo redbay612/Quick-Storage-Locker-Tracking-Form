@@ -3,248 +3,232 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>倉位到期管理系統 (含匯出功能)</title>
+    <title>倉位管理系統 - 修正匯入版</title>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <style>
-        body { font-family: "Microsoft JhengHei", sans-serif; background-color: #f4f7f6; padding: 20px; }
-        .container { max-width: 1100px; margin: auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        h2 { text-align: center; color: #333; }
+        :root { --primary: #007bff; --success: #28a745; --danger: #dc3545; --warning: #ffc107; --dark: #343a40; }
+        body { font-family: "Microsoft JhengHei", sans-serif; background-color: #f4f6f9; padding: 20px; }
+        .container { max-width: 1200px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
+        h2 { text-align: center; margin-bottom: 25px; }
         
-        /* 表單樣式 */
-        .form-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; background: #eee; padding: 15px; border-radius: 5px; }
-        input { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
-        button { padding: 10px 15px; cursor: pointer; border: none; border-radius: 4px; transition: 0.3s; font-weight: bold; }
+        .form-group { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 15px; margin-bottom: 20px; background: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #ddd; }
+        .form-group div { display: flex; flex-direction: column; }
+        label { font-size: 0.85em; margin-bottom: 5px; font-weight: bold; }
+        input { padding: 10px; border: 1px solid #ccc; border-radius: 6px; }
         
-        .btn-add { background-color: #28a745; color: white; }
-        .btn-search { background-color: #007bff; color: white; }
-        .btn-reset { background-color: #6c757d; color: white; }
-        .btn-export { background-color: #17a2b8; color: white; }
-        .btn-backup { background-color: #6f42c1; color: white; }
-        .btn-delete { background-color: #dc3545; color: white; padding: 5px 10px; }
+        button { padding: 10px 16px; cursor: pointer; border: none; border-radius: 6px; font-weight: bold; }
+        .btn-add { background-color: var(--success); color: white; margin-top: auto; }
+        .btn-search { background-color: var(--primary); color: white; }
+        .btn-excel { background-color: #1d6f42; color: white; }
+        .btn-renew { background-color: var(--warning); color: #212529; padding: 5px 10px; font-size: 12px; }
+        .btn-delete { background-color: var(--danger); color: white; padding: 5px 10px; font-size: 12px; }
 
-        /* 工具列 */
-        .toolbar { margin-bottom: 15px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: space-between; align-items: center; }
-        .search-group { display: flex; gap: 10px; }
-        .file-group { display: flex; gap: 10px; align-items: center; font-size: 0.9em; }
-
-        /* 表格樣式 */
+        .toolbar { margin-bottom: 20px; display: flex; gap: 10px; justify-content: space-between; }
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #ddd; padding: 12px; text-align: left; }
-        th { background-color: #f8f9fa; position: sticky; top: 0; }
-        tr:nth-child(even) { background-color: #fcfcfc; }
+        th, td { border: 1px solid #eee; padding: 12px; text-align: left; }
+        th { background-color: #f1f1f1; }
         
-        /* 到期提示樣式 */
-        .expiring-soon { background-color: #fff3cd !important; color: #856404; font-weight: bold; }
-        .expired { background-color: #f8d7da !important; color: #721c24; }
-        
-        .footer-note { font-size: 0.8em; color: #888; margin-top: 20px; text-align: center; border-top: 1px solid #eee; padding-top: 10px; }
+        .expiring-soon { background-color: #fff3cd !important; }
+        .expired { background-color: #f8d7da !important; }
+
+        #renewModal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
+        .modal-content { background: white; width: 320px; margin: 15% auto; padding: 25px; border-radius: 12px; text-align: center; }
+        .renew-options { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+        .footer-note { font-size: 0.85em; color: #888; margin-top: 30px; text-align: center; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h2>📦 倉位到期管理系統</h2>
+    <h2>📦 倉位管理系統</h2>
 
-    <!-- 新增資料表單 -->
     <div class="form-group">
-        <input type="text" id="pos" placeholder="倉位編號">
-        <input type="text" id="name" placeholder="姓名">
-        <input type="text" id="phone" placeholder="電話">
-        <input type="date" id="startDate" title="承租時間">
-        <input type="date" id="endDate" title="到期時間">
-        <button class="btn-add" onclick="addData()">➕ 新增資料</button>
+        <div><label>櫃號 (倉位)</label><input type="text" id="pos"></div>
+        <div><label>名字 (姓名)</label><input type="text" id="name"></div>
+        <div><label>電話</label><input type="text" id="phone"></div>
+        <div><label>起租日期</label><input type="date" id="startDate"></div>
+        <div><label>到期日期</label><input type="date" id="endDate"></div>
+        <button class="btn-add" onclick="addData()">➕ 手動新增</button>
     </div>
 
-    <!-- 功能按鈕列 -->
     <div class="toolbar">
-        <div class="search-group">
-            <button class="btn-search" onclick="filterExpiring(7)">🔍 搜尋一週內到期</button>
-            <button class="btn-reset" onclick="renderTable()">📋 顯示全部</button>
+        <div>
+            <button class="btn-search" onclick="filterExpiring(7)">🔍 7天內到期</button>
+            <button style="background:#6c757d; color:white;" onclick="renderTable()">📋 顯示全部</button>
         </div>
-        
-        <div class="file-group">
-            <button class="btn-export" onclick="exportToCSV()">📊 導出 Excel (CSV)</button>
-            <button class="btn-backup" onclick="exportToJSON()">💾 備份資料 (JSON)</button>
-            <input type="file" id="importFile" style="display:none" onchange="importJSON(this)">
-            <button class="btn-reset" onclick="document.getElementById('importFile').click()">📂 還原備份</button>
+        <div>
+            <input type="file" id="excelInput" style="display:none" accept=".xlsx, .xls" onchange="importExcel(this)">
+            <button class="btn-excel" onclick="document.getElementById('excelInput').click()">📥 匯入 Excel</button>
+            <button class="btn-excel" onclick="exportExcel()">📤 匯出存檔</button>
         </div>
     </div>
 
-    <!-- 顯示表格 -->
-    <table id="storageTable">
+    <table>
         <thead>
             <tr>
-                <th>倉位</th>
-                <th>姓名</th>
+                <th>櫃號</th>
+                <th>名字</th>
                 <th>電話</th>
-                <th>承租時間</th>
+                <th>起租時間</th>
                 <th>到期時間</th>
                 <th>操作</th>
             </tr>
         </thead>
-        <tbody id="tableBody">
-            <!-- 資料顯示區 -->
-        </tbody>
+        <tbody id="tableBody"></tbody>
     </table>
 
-    <p class="footer-note">
-        ※ 隱私聲明：本網頁為純單機版，資料儲存於您的瀏覽器 (LocalStorage) 中，絕不會外洩至雲端。<br>
-        ※ 提醒：請定期點擊「備份資料」儲存檔案，以防瀏覽器快取遭清理導致資料遺失。
-    </p>
+    <p class="footer-note">※ 續約後系統會自動即時存檔至瀏覽器空間。</p>
+</div>
+
+<div id="renewModal">
+    <div class="modal-content">
+        <h3 id="renewTitle">續約方案</h3>
+        <div class="renew-options">
+            <button onclick="processRenew(1)">月繳 (+1個月)</button>
+            <button onclick="processRenew(3)">季繳 (+3個月)</button>
+            <button onclick="processRenew(6)">半年繳 (+6個月)</button>
+            <button onclick="processRenew(12)">年約 (+12個月)</button>
+        </div>
+        <button style="margin-top:15px; width:100%;" onclick="closeRenewModal()">取消</button>
+    </div>
 </div>
 
 <script>
-    let storageData = JSON.parse(localStorage.getItem('myStorageList')) || [];
+    let storageData = JSON.parse(localStorage.getItem('StorageSystem_V4')) || [];
+    let currentRenewId = null;
 
-    // 初始化顯示
+    document.getElementById('startDate').valueAsDate = new Date();
     renderTable();
 
-    // 新增資料
     function addData() {
-        const pos = document.getElementById('pos').value;
-        const name = document.getElementById('name').value;
-        const phone = document.getElementById('phone').value;
-        const startDate = document.getElementById('startDate').value;
-        const endDate = document.getElementById('endDate').value;
-
-        if (!pos || !name || !endDate) {
-            alert("請填寫必要欄位（倉位、姓名、到期時間）");
-            return;
-        }
-
-        const newItem = {
+        const data = {
             id: Date.now(),
-            pos, name, phone, startDate, endDate
+            pos: document.getElementById('pos').value,
+            name: document.getElementById('name').value,
+            phone: document.getElementById('phone').value,
+            startDate: document.getElementById('startDate').value,
+            endDate: document.getElementById('endDate').value
         };
-
-        storageData.push(newItem);
+        if (!data.pos || !data.name || !data.endDate) return alert("請填寫櫃號、名字與到期日");
+        storageData.push(data);
         saveAndRender();
-        
-        // 清空輸入框
-        document.getElementById('pos').value = '';
-        document.getElementById('name').value = '';
-        document.getElementById('phone').value = '';
-    }
-
-    // 刪除資料
-    function deleteItem(id) {
-        if (confirm('確定要刪除這筆資料嗎？')) {
-            storageData = storageData.filter(item => item.id !== id);
-            saveAndRender();
-        }
     }
 
     function saveAndRender() {
-        localStorage.setItem('myStorageList', JSON.stringify(storageData));
+        localStorage.setItem('StorageSystem_V4', JSON.stringify(storageData));
         renderTable();
     }
 
-    function renderTable(dataToDisplay = null) {
-        const list = dataToDisplay || storageData;
+    function renderTable(list = null) {
+        const data = list || storageData;
         const tbody = document.getElementById('tableBody');
         tbody.innerHTML = '';
+        const today = new Date().setHours(0,0,0,0);
 
-        const today = new Date();
-        today.setHours(0,0,0,0);
+        data.sort((a,b) => new Date(a.endDate) - new Date(b.endDate)).forEach(item => {
+            const expDate = new Date(item.endDate).setHours(0,0,0,0);
+            const diff = Math.ceil((expDate - today) / 86400000);
+            const rowClass = diff < 0 ? 'expired' : (diff <= 7 ? 'expiring-soon' : '');
 
-        list.sort((a, b) => new Date(a.endDate) - new Date(b.endDate)); // 按日期排序
-
-        list.forEach(item => {
-            const expDate = new Date(item.endDate);
-            const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
-
-            let rowClass = '';
-            if (diffDays < 0) rowClass = 'expired';
-            else if (diffDays <= 7) rowClass = 'expiring-soon';
-
-            const tr = document.createElement('tr');
-            tr.className = rowClass;
-            tr.innerHTML = `
+            tbody.innerHTML += `<tr class="${rowClass}">
                 <td>${item.pos}</td>
                 <td>${item.name}</td>
                 <td>${item.phone}</td>
                 <td>${item.startDate}</td>
-                <td>${item.endDate} ${diffDays <= 7 && diffDays >= 0 ? ' (即將到期)' : ''}</td>
-                <td><button class="btn-delete" onclick="deleteItem(${item.id})">刪除</button></td>
-            `;
-            tbody.appendChild(tr);
+                <td>${item.endDate}</td>
+                <td>
+                    <button class="btn-renew" onclick="openRenewModal(${item.id})">🔄 續約</button>
+                    <button class="btn-delete" onclick="deleteItem(${item.id})">刪除</button>
+                </td>
+            </tr>`;
         });
+    }
+
+    function deleteItem(id) {
+        if(confirm('確定刪除？')) { storageData = storageData.filter(i => i.id !== id); saveAndRender(); }
     }
 
     function filterExpiring(days) {
-        const today = new Date();
-        today.setHours(0,0,0,0);
-        const limitDate = new Date();
-        limitDate.setDate(today.getDate() + days);
-
-        const filtered = storageData.filter(item => new Date(item.endDate) <= limitDate);
-        renderTable(filtered);
+        const limit = new Date();
+        limit.setDate(limit.getDate() + days);
+        renderTable(storageData.filter(i => new Date(i.endDate) <= limit));
     }
 
-    // --- 導出與備份功能 ---
+    // --- 續約與自動存檔 ---
+    function openRenewModal(id) {
+        currentRenewId = id;
+        document.getElementById('renewModal').style.display = 'block';
+    }
+    function closeRenewModal() { document.getElementById('renewModal').style.display = 'none'; }
 
-    // 1. 導出 CSV (Excel 可看)
-    function exportToCSV() {
-        if (storageData.length === 0) return alert("目前沒有資料可導出");
+    function processRenew(months) {
+        const item = storageData.find(i => i.id === currentRenewId);
+        let baseDate = new Date(item.endDate);
+        if (isNaN(baseDate)) baseDate = new Date();
+        
+        if (baseDate < new Date() && confirm("該倉位已過期，要從今天起算嗎？")) baseDate = new Date();
 
-        let csvContent = "\uFEFF"; // 加入 BOM 防止 Excel 中文亂碼
-        csvContent += "倉位,姓名,電話,承租時間,到期時間\n";
+        item.startDate = item.endDate; // 舊到期變新起租
+        baseDate.setMonth(baseDate.getMonth() + months);
+        item.endDate = baseDate.toISOString().split('T')[0];
 
-        storageData.forEach(item => {
-            csvContent += `${item.pos},${item.name},${item.phone},${item.startDate},${item.endDate}\n`;
-        });
-
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        downloadFile(blob, `倉位資料備份_${getTodayString()}.csv`);
+        saveAndRender(); // 這裡執行存檔
+        closeRenewModal();
+        alert("續約成功並已自動存檔！");
     }
 
-    // 2. 備份 JSON (完整資料格式，用於還原)
-    function exportToJSON() {
-        if (storageData.length === 0) return alert("目前沒有資料可備份");
-        const blob = new Blob([JSON.stringify(storageData, null, 2)], { type: 'application/json' });
-        downloadFile(blob, `倉位系統全資料_${getTodayString()}.json`);
-    }
-
-    // 3. 還原備份
-    function importJSON(input) {
+    // --- 改進後的 Excel 匯入 ---
+    function importExcel(input) {
         const file = input.files[0];
-        if (!file) return;
-
         const reader = new FileReader();
         reader.onload = function(e) {
-            try {
-                const importedData = JSON.parse(e.target.result);
-                if (Array.isArray(importedData)) {
-                    if (confirm(`確定要匯入 ${importedData.length} 筆資料嗎？這將覆蓋現有資料。`)) {
-                        storageData = importedData;
-                        saveAndRender();
-                    }
-                } else {
-                    alert("檔案格式錯誤");
-                }
-            } catch (err) {
-                alert("讀取檔案失敗：" + err);
+            const data = new Uint8Array(e.target.result);
+            const wb = XLSX.read(data, { type: 'array' });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const json = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+            let newItems = [];
+            // 跳過表頭，從第二行開始
+            for(let i = 1; i < json.length; i++) {
+                const row = json[i];
+                if (!row[0] || !row[1]) continue; // 如果櫃號或名字是空的，跳過 (解決分類列問題)
+
+                newItems.push({
+                    id: Date.now() + i,
+                    pos: String(row[0] || ""),     // 櫃號
+                    name: String(row[1] || ""),    // 名字
+                    phone: String(row[2] || ""),   // 電話
+                    startDate: parseExcelDate(row[3]), // 起租
+                    endDate: parseExcelDate(row[4])    // 到期
+                });
             }
-            input.value = ''; // 清除 input 讓下次可選同檔案
+            if(confirm(`準備匯入 ${newItems.length} 筆資料，是否覆蓋現有資料？`)) {
+                storageData = newItems;
+                saveAndRender();
+            }
+            input.value = '';
         };
-        reader.readAsText(file);
+        reader.readAsArrayBuffer(file);
     }
 
-    // 輔助函式：觸發下載
-    function downloadFile(blob, filename) {
-        const link = document.createElement("a");
-        const url = URL.createObjectURL(blob);
-        link.setAttribute("href", url);
-        link.setAttribute("download", filename);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+    function parseExcelDate(val) {
+        if (!val) return "";
+        if (typeof val === 'number') {
+            return new Date((val - 25569) * 86400 * 1000).toISOString().split('T')[0];
+        }
+        // 處理 2026/01/18 18:41:00 這種格式
+        return String(val).split(' ')[0].replace(/\//g, '-');
     }
 
-    function getTodayString() {
-        return new Date().toISOString().split('T')[0];
+    function exportExcel() {
+        const exportData = storageData.map(i => ({
+            "櫃號": i.pos, "名字": i.name, "電話": i.phone, "起租時間": i.startDate, "到期時間": i.endDate
+        }));
+        const ws = XLSX.utils.json_to_sheet(exportData);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+        XLSX.writeFile(wb, `倉位存檔_${new Date().toISOString().split('T')[0]}.xlsx`);
     }
 </script>
-
 </body>
 </html>
