@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>倉位管理系統 - 匯入強化版</title>
+    <title>倉位管理系統 - 30天預選版</title>
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <style>
         :root { 
             --primary: #007bff; --success: #28a745; --danger: #dc3545; 
-            --warning: #ffc107; --info: #17a2b8; --dark: #343a40; 
+            --warning: #ffc107; --info: #17a2b8; --dark: #343a40; --purple: #6f42c1;
         }
         body { font-family: "Microsoft JhengHei", sans-serif; background-color: #f4f6f9; padding: 20px; }
         .container { max-width: 1200px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
@@ -35,13 +35,17 @@
         .btn-renew { background-color: var(--warning); color: #212529; padding: 5px 10px; font-size: 12px; }
         .btn-delete { background-color: var(--danger); color: white; padding: 5px 10px; font-size: 12px; }
 
-        .toolbar { margin-bottom: 20px; display: flex; gap: 10px; justify-content: space-between; }
+        .toolbar { margin-bottom: 20px; display: flex; gap: 10px; justify-content: space-between; align-items: center; }
+        .search-btns { display: flex; gap: 8px; }
+        
         table { width: 100%; border-collapse: collapse; margin-top: 10px; }
         th, td { border: 1px solid #eee; padding: 12px; text-align: left; }
         th { background-color: #f1f1f1; position: sticky; top: 0; }
         
-        .expiring-soon { background-color: #fff3cd !important; }
-        .expired { background-color: #f8d7da !important; }
+        /* 狀態標色 */
+        .expiring-soon { background-color: #fff3cd !important; font-weight: bold; } /* 7天內 */
+        .expired { background-color: #f8d7da !important; color: #721c24; } /* 已過期 */
+        .notice-30 { color: var(--primary); font-weight: bold; } /* 30天內文字提示 */
 
         #renewModal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); }
         .modal-content { background: white; width: 320px; margin: 15% auto; padding: 25px; border-radius: 12px; text-align: center; }
@@ -51,7 +55,7 @@
 <body>
 
 <div class="container">
-    <h2>📦 倉位管理系統 (修正匯入功能)</h2>
+    <h2>📦 倉位管理系統 - 30天到期預通知版</h2>
 
     <!-- 統計面板 -->
     <div class="stats-grid">
@@ -77,18 +81,19 @@
                 <option value="年約">年約</option>
             </select>
         </div>
-        <button class="btn-add" onclick="addData()">➕ 新增</button>
+        <button class="btn-add" onclick="addData()">➕ 新增資料</button>
     </div>
 
     <div class="toolbar">
+        <div class="search-btns">
+            <button style="background:var(--danger); color:white;" onclick="filterExpiring(7)">🔍 7天內到期</button>
+            <button style="background:var(--purple); color:white;" onclick="filterExpiring(30)">🔍 30天內到期</button>
+            <button style="background:#6c757d; color:white;" onclick="renderTable()">📋 顯示全部</button>
+        </div>
         <div>
             <input type="file" id="excelInput" style="display:none" accept=".xlsx, .xls" onchange="importExcel(this)">
             <button class="btn-excel" onclick="document.getElementById('excelInput').click()">📥 匯入 Excel</button>
             <button class="btn-excel" onclick="exportExcel()">📤 匯出存檔</button>
-        </div>
-        <div>
-            <button style="background:var(--primary); color:white;" onclick="filterExpiring(7)">🔍 7天內到期</button>
-            <button style="background:#6c757d; color:white;" onclick="renderTable()">📋 全部</button>
         </div>
     </div>
 
@@ -118,12 +123,12 @@
             <button onclick="processRenew(6, '半年')">半年繳 (+6個月)</button>
             <button onclick="processRenew(12, '年約')">年約 (+12個月)</button>
         </div>
-        <button style="margin-top:15px; width:100%;" onclick="closeRenewModal()">取消</button>
+        <button style="margin-top:15px; width:100%; border:1px solid #ccc;" onclick="closeRenewModal()">取消</button>
     </div>
 </div>
 
 <script>
-    let storageData = JSON.parse(localStorage.getItem('Storage_V6')) || [];
+    let storageData = JSON.parse(localStorage.getItem('Storage_V7')) || [];
     let currentRenewId = null;
 
     document.getElementById('startDate').valueAsDate = new Date();
@@ -139,13 +144,13 @@
             endDate: document.getElementById('endDate').value,
             type: document.getElementById('contractType').value
         };
-        if (!item.pos || !item.name || !item.endDate) return alert("請填寫櫃號、姓名、到期日");
+        if (!item.pos || !item.name || !item.endDate) return alert("請填寫櫃號、姓名與到期日");
         storageData.push(item);
         saveAndRender();
     }
 
     function saveAndRender() {
-        localStorage.setItem('Storage_V6', JSON.stringify(storageData));
+        localStorage.setItem('Storage_V7', JSON.stringify(storageData));
         renderTable();
     }
 
@@ -156,10 +161,25 @@
         const today = new Date().setHours(0,0,0,0);
         let counts = { "月繳": 0, "季繳": 0, "半年": 0, "年約": 0 };
 
+        // 排序：按到期日期由近到遠
         data.sort((a,b) => new Date(a.endDate) - new Date(b.endDate)).forEach(item => {
             if (counts[item.type] !== undefined) counts[item.type]++;
-            const diff = Math.ceil((new Date(item.endDate) - today) / 86400000);
-            const rowClass = diff < 0 ? 'expired' : (diff <= 7 ? 'expiring-soon' : '');
+            
+            const expDate = new Date(item.endDate).setHours(0,0,0,0);
+            const diff = Math.ceil((expDate - today) / 86400000);
+            
+            let rowClass = '';
+            let dateNote = '';
+
+            if (diff < 0) {
+                rowClass = 'expired';
+                dateNote = ' (已過期)';
+            } else if (diff <= 7) {
+                rowClass = 'expiring-soon';
+                dateNote = ' (7天內)';
+            } else if (diff <= 30) {
+                dateNote = ' <span class="notice-30">(近期到期)</span>';
+            }
 
             tbody.innerHTML += `<tr class="${rowClass}">
                 <td>${item.pos}</td>
@@ -167,7 +187,7 @@
                 <td>${item.phone}</td>
                 <td>${item.type || '月繳'}</td>
                 <td>${item.startDate}</td>
-                <td>${item.endDate}</td>
+                <td>${item.endDate}${dateNote}</td>
                 <td>
                     <button class="btn-renew" onclick="openRenewModal(${item.id})">🔄 續約</button>
                     <button class="btn-delete" onclick="deleteItem(${item.id})">刪除</button>
@@ -187,7 +207,9 @@
     function processRenew(months, typeLabel) {
         const item = storageData.find(i => i.id === currentRenewId);
         let baseDate = new Date(item.endDate);
-        if (isNaN(baseDate)) baseDate = new Date();
+        if (isNaN(baseDate.getTime())) baseDate = new Date();
+        
+        // 如果已過期，續約從今天開始
         if (baseDate < new Date()) baseDate = new Date();
 
         item.startDate = item.endDate;
@@ -201,36 +223,30 @@
     }
 
     function deleteItem(id) {
-        if(confirm('確定刪除？')) { storageData = storageData.filter(i => i.id !== id); saveAndRender(); }
+        if(confirm('確定刪除這筆資料？')) { storageData = storageData.filter(i => i.id !== id); saveAndRender(); }
     }
 
+    // 搜尋功能：days 參數決定範圍
     function filterExpiring(days) {
         const limit = new Date();
         limit.setDate(limit.getDate() + days);
-        renderTable(storageData.filter(i => new Date(i.endDate) <= limit));
+        const filtered = storageData.filter(i => new Date(i.endDate) <= limit);
+        renderTable(filtered);
     }
 
-    // --- 強化後的匯入功能 ---
+    // --- Excel 匯入/匯出 ---
     function importExcel(input) {
-        if (!input.files.length) return;
         const reader = new FileReader();
         reader.onload = function(e) {
             try {
                 const data = new Uint8Array(e.target.result);
                 const wb = XLSX.read(data, { type: 'array', cellDates: true });
-                const sheet = wb.Sheets[wb.SheetNames[0]];
-                // 使用 header:1 取得原始二維陣列
-                const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
-                
+                const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
                 let newItems = [];
                 let currentCategory = "月繳";
 
-                // 從第二行開始讀取 (索引 1)
                 for (let i = 1; i < rows.length; i++) {
                     const row = rows[i];
-                    if (!row || row.length === 0) continue;
-
-                    // 判斷是否為分類行 (櫃號有字，但姓名跟電話是空的)
                     const cellA = String(row[0] || "").trim();
                     const cellB = String(row[1] || "").trim();
                     const cellC = String(row[2] || "").trim();
@@ -242,50 +258,30 @@
                         else if (cellA.includes("長租") || cellA.includes("年")) currentCategory = "年約";
                         continue;
                     }
-
-                    // 正常的資料行 (必須有櫃號跟姓名)
                     if (cellA !== "" && cellB !== "") {
                         newItems.push({
                             id: Date.now() + i,
-                            pos: cellA,
-                            name: cellB,
-                            phone: cellC,
+                            pos: cellA, name: cellB, phone: cellC,
                             startDate: formatExcelDate(row[3]),
                             endDate: formatExcelDate(row[4]),
                             type: String(row[5] || "").trim() || currentCategory
                         });
                     }
                 }
-
-                if (newItems.length > 0) {
-                    if (confirm(`成功解析出 ${newItems.length} 筆資料，是否匯入？`)) {
-                        storageData = newItems;
-                        saveAndRender();
-                    }
-                } else {
-                    alert("未能從檔案中解析出有效資料，請檢查 Excel 格式。");
+                if (newItems.length > 0 && confirm(`成功解析 ${newItems.length} 筆，是否匯入？`)) {
+                    storageData = newItems;
+                    saveAndRender();
                 }
-            } catch (err) {
-                console.error(err);
-                alert("檔案讀取發生錯誤，請確保它是正確的 Excel 檔案。");
-            }
+            } catch (err) { alert("匯入失敗，請檢查 Excel 格式"); }
             input.value = '';
         };
         reader.readAsArrayBuffer(input.files[0]);
     }
 
-    // 處理 Excel 多樣的日期格式
     function formatExcelDate(val) {
         if (!val) return "";
-        if (val instanceof Date) {
-            // 如果 SheetJS 已經幫我們轉成 Date 物件
-            return val.toISOString().split('T')[0];
-        }
-        if (typeof val === 'number') {
-            // 處理 Excel 數值型日期
-            return new Date((val - 25569) * 86400 * 1000).toISOString().split('T')[0];
-        }
-        // 處理字串型日期 "2026/01/18 18:00:00" -> "2026-01-18"
+        if (val instanceof Date) return val.toISOString().split('T')[0];
+        if (typeof val === 'number') return new Date((val - 25569) * 86400 * 1000).toISOString().split('T')[0];
         return String(val).trim().split(' ')[0].replace(/\//g, '-');
     }
 
@@ -295,8 +291,8 @@
         }));
         const ws = XLSX.utils.json_to_sheet(exportData);
         const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, "倉位清單");
-        XLSX.writeFile(wb, `倉位管理表_${new Date().toISOString().split('T')[0]}.xlsx`);
+        XLSX.utils.book_append_sheet(wb, ws, "倉位名單");
+        XLSX.writeFile(wb, `倉位管理_${new Date().toISOString().split('T')[0]}.xlsx`);
     }
 </script>
 </body>
